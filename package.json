@@ -23,7 +23,9 @@
     "check:keyer-source-alpha": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_keyer_preserve_source_alpha.ps1",
     "check:spritesheet-compact-width": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_spritesheet_compact_width.ps1",
     "check:spritesheet-exact-default": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_spritesheet_exact_default_size.ps1",
-    "check": "npm run check:startup && npm run check:docs && npm run check:features && npm run check:ai && npm run check:original-preview && npm run check:batch-progress && npm run check:editor-soften && npm run check:source-preview && npm run check:editor-ai && npm run check:editor-busy && npm run check:spritesheet-guard && npm run check:workset-delete-export && npm run check:export-source-scale && npm run check:animation-preview-aspect && npm run check:gif-transparency && npm run check:keyer-source-alpha && npm run check:spritesheet-compact-width && npm run check:spritesheet-exact-default"
+    "check:resource-budget": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_resource_budget.ps1",
+    "check:source-selection": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_source_selection_controls.ps1",
+    "check": "npm run check:startup && npm run check:docs && npm run check:features && npm run check:ai && npm run check:original-preview && npm run check:batch-progress && npm run check:editor-soften && npm run check:source-preview && npm run check:editor-ai && npm run check:editor-busy && npm run check:spritesheet-guard && npm run check:workset-delete-export && npm run check:export-source-scale && npm run check:animation-preview-aspect && npm run check:gif-transparency && npm run check:keyer-source-alpha && npm run check:spritesheet-compact-width && npm run check:spritesheet-exact-default && npm run check:resource-budget && npm run check:source-selection"
   },
   "devDependencies": {
     "http-server": "14.1.1"

@@ -10,6 +10,8 @@
     videoInput: $('[data-testid="video-input"]'),
     gifInput: $('[data-testid="gif-input"]'),
     imageInput: $('[data-testid="image-sequence-input"]'),
+    sourceOptions: $$("[data-source-option]"),
+    sourceRemoveButtons: $$("[data-source-remove]"),
     startTime: $('[data-testid="start-time"]'),
     endTime: $('[data-testid="end-time"]'),
     fpsInput: $('[data-testid="fps-input"]'),
@@ -83,6 +85,7 @@
     activeSource: null,
     activeFiles: [],
     videoMeta: null,
+    sourceProcessing: false,
     selectedFrameId: null,
     samples: [],
     sampleMode: false,
@@ -158,6 +161,16 @@
     0xff0000,
     0x0000ff
   ];
+  const ResourceBudget = {
+    warningFrames: 200,
+    maxFrames: 300,
+    maxVideoFps: 60,
+    maxSingleFramePixels: 12_000_000,
+    maxTotalFramePixels: 1_200_000_000,
+    maxGifFileBytes: 200 * 1024 * 1024,
+    maxExportCanvasPixels: 16_777_216,
+    maxAtlasPixels: 33_554_432
+  };
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
@@ -184,6 +197,87 @@
     const value = bytes / Math.pow(1024, index);
     return `${value.toFixed(value >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
   };
+
+  function formatPixels(pixels) {
+    if (!Number.isFinite(pixels) || pixels <= 0) return "0 像素";
+    if (pixels >= 10_000) return `${(pixels / 10_000).toFixed(pixels >= 1_000_000 ? 0 : 1)} 万像素`;
+    return `${Math.round(pixels)} 像素`;
+  }
+
+  function resourceBudgetError(label, detail) {
+    return `${label}超过资源预算：${detail}。请减少帧数、降低分辨率、缩短片段或降低导出缩放后再试。`;
+  }
+
+  function assertResourceBudget(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+
+  function getPixelArea(width, height, label) {
+    const safeWidth = Math.round(Number(width));
+    const safeHeight = Math.round(Number(height));
+    assertResourceBudget(
+      Number.isFinite(safeWidth) && Number.isFinite(safeHeight) && safeWidth > 0 && safeHeight > 0,
+      resourceBudgetError(label, `尺寸 ${width} × ${height} 无效`)
+    );
+    return safeWidth * safeHeight;
+  }
+
+  function assertCanvasBudget(width, height, label, maxPixels = ResourceBudget.maxSingleFramePixels) {
+    const pixels = getPixelArea(width, height, label);
+    assertResourceBudget(
+      pixels <= maxPixels,
+      resourceBudgetError(label, `尺寸 ${Math.round(width)} × ${Math.round(height)} 为 ${formatPixels(pixels)}，超过上限 ${formatPixels(maxPixels)}`)
+    );
+    return pixels;
+  }
+
+  function assertImportFileBudget(label, count, maxFrames = ResourceBudget.maxFrames) {
+    assertResourceBudget(
+      count <= maxFrames,
+      resourceBudgetError(label, `数量 ${count} 超过上限 ${maxFrames}`)
+    );
+  }
+
+  function getBudgetCanvas(item) {
+    if (item && Number.isFinite(item.width) && Number.isFinite(item.height)) return item;
+    if (item?.canvas) return item.canvas;
+    return getFrameCanvas(item);
+  }
+
+  function assertFrameCollectionBudget(label, frames, options = {}) {
+    const frameCount = options.frameCount ?? frames.length;
+    assertImportFileBudget(label, frameCount, options.maxFrames ?? ResourceBudget.maxFrames);
+
+    let totalPixels = Number(options.totalPixels);
+    if (Number.isFinite(options.width) || Number.isFinite(options.height)) {
+      const pixels = assertCanvasBudget(
+        options.width,
+        options.height,
+        `${label}单帧`,
+        options.maxSingleFramePixels ?? ResourceBudget.maxSingleFramePixels
+      );
+      if (!Number.isFinite(totalPixels)) totalPixels = pixels * frameCount;
+    }
+
+    if (!Number.isFinite(totalPixels)) {
+      totalPixels = 0;
+      frames.forEach((item, index) => {
+        const canvas = options.getCanvas ? options.getCanvas(item) : getBudgetCanvas(item);
+        totalPixels += assertCanvasBudget(
+          canvas.width,
+          canvas.height,
+          `${label}第 ${index + 1} 帧`,
+          options.maxSingleFramePixels ?? ResourceBudget.maxSingleFramePixels
+        );
+      });
+    }
+
+    assertResourceBudget(
+      totalPixels <= (options.maxTotalFramePixels ?? ResourceBudget.maxTotalFramePixels),
+      resourceBudgetError(label, `累计 ${formatPixels(totalPixels)}，超过上限 ${formatPixels(options.maxTotalFramePixels ?? ResourceBudget.maxTotalFramePixels)}`)
+    );
+    return totalPixels;
+  }
 
   function naturalCompare(a, b) {
     return a.localeCompare(b, "zh-Hans", { numeric: true, sensitivity: "base" });
@@ -225,11 +319,42 @@
     return Math.max(0.01, Math.min(4, value / 100));
   }
 
-  function getExportBaseCanvas(source) {
+  function getExportCanvasSize(source, sizeOption) {
     const scale = getExportSourceScale();
-    const width = Math.max(1, Math.round(source.width * scale));
-    const height = Math.max(1, Math.round(source.height * scale));
-    if (width === source.width && height === source.height) return cloneCanvas(source);
+    const baseWidth = Math.max(1, Math.round(source.width * scale));
+    const baseHeight = Math.max(1, Math.round(source.height * scale));
+    let width = baseWidth;
+    let height = baseHeight;
+
+    if (sizeOption !== "original") {
+      if (sizeOption === "custom") {
+        width = Math.max(1, Math.round(Number(els.customWidth.value) || baseWidth));
+        height = Math.max(1, Math.round(Number(els.customHeight.value) || baseHeight));
+      } else {
+        const max = Number(sizeOption);
+        const ratio = baseWidth >= baseHeight ? max / baseWidth : max / baseHeight;
+        width = Math.max(1, Math.round(baseWidth * ratio));
+        height = Math.max(1, Math.round(baseHeight * ratio));
+      }
+    }
+
+    return { width, height, pixels: getPixelArea(width, height, "导出尺寸") };
+  }
+
+  function assertExportResourceBudget(label, frames, sizeOption) {
+    const sizes = frames.map((frame, index) => {
+      const size = getExportCanvasSize(getFrameCanvas(frame), sizeOption);
+      assertCanvasBudget(size.width, size.height, `${label}第 ${index + 1} 帧`, ResourceBudget.maxExportCanvasPixels);
+      return size;
+    });
+    const totalPixels = sizes.reduce((sum, size) => sum + size.pixels, 0);
+    assertFrameCollectionBudget(label, [], { frameCount: frames.length, totalPixels });
+    return { sizes, totalPixels };
+  }
+
+  function scaleCanvas(source, sizeOption) {
+    const { width, height } = getExportCanvasSize(source, sizeOption);
+    assertCanvasBudget(width, height, "导出单帧", ResourceBudget.maxExportCanvasPixels);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -237,33 +362,6 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, 0, 0, width, height);
-    return canvas;
-  }
-
-  function scaleCanvas(source, sizeOption) {
-    const base = getExportBaseCanvas(source);
-    let width = base.width;
-    let height = base.height;
-
-    if (sizeOption !== "original") {
-      if (sizeOption === "custom") {
-        width = Math.max(1, Number(els.customWidth.value) || base.width);
-        height = Math.max(1, Number(els.customHeight.value) || base.height);
-      } else {
-        const max = Number(sizeOption);
-        const ratio = base.width >= base.height ? max / base.width : max / base.height;
-        width = Math.max(1, Math.round(base.width * ratio));
-        height = Math.max(1, Math.round(base.height * ratio));
-      }
-    }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(base, 0, 0, width, height);
     return canvas;
   }
 
@@ -440,6 +538,7 @@
     },
 
     async apply(canvas) {
+      assertCanvasBudget(canvas.width, canvas.height, "AI 主体识别");
       const worker = this.ensureWorker();
       const id = this.nextRequestId++;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -497,6 +596,7 @@
   }
 
   async function applyAiSubjectRemoval(canvas) {
+    assertCanvasBudget(canvas.width, canvas.height, "AI 主体识别");
     return SubjectSegmenter.apply(canvas);
   }
 
@@ -534,6 +634,46 @@
     els.fileSummary.innerHTML = `<ul class="file-list">${rows}</ul>`;
   }
 
+  function getSourceInput(source) {
+    return {
+      video: els.videoInput,
+      gif: els.gifInput,
+      images: els.imageInput
+    }[source] || null;
+  }
+
+  function resetSourceInputs() {
+    [els.videoInput, els.gifInput, els.imageInput].forEach((input) => {
+      input.value = "";
+    });
+  }
+
+  function updateSourceSelectionState() {
+    const hasActiveSource = Boolean(state.activeSource && state.activeFiles.length);
+    const busy = state.sourceProcessing || state.batchApplying || state.exporting || Boolean(state.editor.operation);
+    els.sourceOptions.forEach((option) => {
+      const source = option.dataset.sourceOption;
+      const selected = hasActiveSource && source === state.activeSource;
+      const input = getSourceInput(source);
+      const removeButton = option.querySelector("[data-source-remove]");
+      option.classList.toggle("is-selected", selected);
+      option.classList.toggle("is-disabled", hasActiveSource && !selected);
+      if (input) input.disabled = hasActiveSource;
+      if (removeButton) {
+        removeButton.hidden = !selected;
+        removeButton.disabled = busy;
+      }
+    });
+  }
+
+  function setActiveSourceFiles(source, files, typeLabel) {
+    state.activeSource = files.length ? source : null;
+    state.activeFiles = files;
+    updateFileSummary(files, typeLabel);
+    updateSourceSelectionState();
+    return files.length > 0;
+  }
+
   function updateEstimate() {
     if (state.activeSource !== "video" || !state.videoMeta) {
       els.estimateOutput.textContent = state.activeFiles.length ? String(state.activeFiles.length) : "0";
@@ -545,7 +685,11 @@
     const fps = Number(els.fpsInput.value) || 1;
     const count = Math.max(0, Math.ceil((end - start) * fps));
     els.estimateOutput.textContent = String(count);
-    els.performanceWarning.textContent = count > 200 ? "预估超过 200 帧，建议降低 FPS、缩短片段或分批处理。" : "";
+    if (count > ResourceBudget.maxFrames) {
+      els.performanceWarning.textContent = `预估超过 ${ResourceBudget.maxFrames} 帧，抽取时会被资源预算停止。请降低 FPS、缩短片段或分批处理。`;
+    } else {
+      els.performanceWarning.textContent = count > ResourceBudget.warningFrames ? `预估超过 ${ResourceBudget.warningFrames} 帧，建议降低 FPS、缩短片段或分批处理。` : "";
+    }
   }
 
   function updateExportResolutionInfo() {
@@ -619,6 +763,33 @@
     log(`已生成 ${frames.length} 帧。`);
   }
 
+  function clearSelectedSource({ confirm = true } = {}) {
+    if (confirm && !window.confirm("确认删除当前上传素材并清空已生成的帧列表与工作集吗？")) return false;
+    state.activeSource = null;
+    state.activeFiles = [];
+    state.videoMeta = null;
+    state.cancelRequested = false;
+    resetSourceInputs();
+    releaseVideoSourcePreview("选择视频后可预览");
+    updateFileSummary([], "");
+    updateEstimate();
+    els.progressBar.value = 0;
+    els.progressText.textContent = "空闲";
+    store.replace([]);
+    els.exportName.value = "frames";
+    state.samples = [];
+    state.batchHistory.undo = [];
+    state.batchHistory.redo = [];
+    clearKeyerPreview("先预览当前帧效果，再确认批量应用。", false);
+    renderSamples();
+    renderFrameGrid();
+    updateBatchHistoryControls();
+    updateSourceSelectionState();
+    setStatus("等待选择文件");
+    log("已删除当前素材，界面已清空。");
+    return true;
+  }
+
   function loadImage(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
@@ -646,11 +817,15 @@
 
   async function importImageSequence(files) {
     const sorted = [...files].sort((a, b) => naturalCompare(a.name, b.name));
+    assertImportFileBudget("图片序列导入", sorted.length);
     const frames = [];
+    let totalPixels = 0;
     await runWithProgress("导入图片序列", sorted.length, async (progress) => {
       for (let i = 0; i < sorted.length; i++) {
         if (state.cancelRequested) throw new Error("任务已取消");
         const canvas = await imageFileToCanvas(sorted[i]);
+        totalPixels += assertCanvasBudget(canvas.width, canvas.height, "图片序列单帧");
+        assertFrameCollectionBudget("图片序列导入", [], { frameCount: i + 1, totalPixels });
         frames.push(createFrame(canvas, sorted[i].name, "image", 100));
         progress(i + 1);
         await sleep(0);
@@ -945,8 +1120,19 @@
       const start = Math.max(0, Number(els.startTime.value) || 0);
       const end = Math.min(Number(els.endTime.value) || video.duration, video.duration);
       const fps = Math.max(1, Number(els.fpsInput.value) || 1);
+      assertResourceBudget(
+        fps <= ResourceBudget.maxVideoFps,
+        resourceBudgetError("视频抽帧", `FPS ${fps} 超过上限 ${ResourceBudget.maxVideoFps}`)
+      );
       if (end <= start) throw new Error("结束时间必须大于起始时间。");
       const frameCount = Math.max(1, Math.ceil((end - start) * fps));
+      const framePixels = assertCanvasBudget(video.videoWidth, video.videoHeight, "视频抽帧单帧");
+      assertFrameCollectionBudget("视频抽帧", [], {
+        frameCount,
+        totalPixels: framePixels * frameCount,
+        width: video.videoWidth,
+        height: video.videoHeight
+      });
       const frames = [];
       let previousTime = Number.NaN;
 
@@ -975,11 +1161,22 @@
     if (!window.Gifuct?.parseGIF || !window.Gifuct?.decompressFrames) {
       throw new Error("GIF 解码库未加载，请检查 lib/gifuct.bundle.js。");
     }
+    assertResourceBudget(
+      !Number.isFinite(file.size) || file.size <= ResourceBudget.maxGifFileBytes,
+      resourceBudgetError("GIF 导入", `文件 ${formatSize(file.size)} 超过上限 ${formatSize(ResourceBudget.maxGifFileBytes)}`)
+    );
     const buffer = await file.arrayBuffer();
     const parsed = window.Gifuct.parseGIF(buffer);
-    const decoded = window.Gifuct.decompressFrames(parsed, true);
     const width = parsed.lsd.width;
     const height = parsed.lsd.height;
+    const framePixels = assertCanvasBudget(width, height, "GIF 导入单帧");
+    const decoded = window.Gifuct.decompressFrames(parsed, true);
+    assertFrameCollectionBudget("GIF 导入", [], {
+      frameCount: decoded.length,
+      totalPixels: framePixels * decoded.length,
+      width,
+      height
+    });
     const work = document.createElement("canvas");
     work.width = width;
     work.height = height;
@@ -1014,6 +1211,8 @@
 
   async function runWithProgress(label, total, task) {
     state.cancelRequested = false;
+    state.sourceProcessing = true;
+    updateSourceSelectionState();
     els.cancelButton.disabled = state.exporting;
     els.progressBar.value = 0;
     els.progressText.textContent = `${label}: 0%`;
@@ -1033,7 +1232,9 @@
       throw error;
     } finally {
       state.cancelRequested = false;
+      state.sourceProcessing = false;
       els.cancelButton.disabled = true;
+      updateSourceSelectionState();
     }
   }
 
@@ -1211,6 +1412,7 @@
   async function prepareKeyerPreview() {
     const frame = store.selectedFrame;
     if (!frame) throw new Error("请先生成或导入帧。");
+    assertCanvasBudget(frame.originalCanvas.width, frame.originalCanvas.height, "去背景预览单帧");
     const { samples, params } = getRemovalInputs();
     const previewCanvas = state.removalMode === "ai"
       ? await applyAiSubjectRemoval(frame.originalCanvas)
@@ -1274,6 +1476,7 @@
     if (!state.keyerPreview.canvas) throw new Error("请先预览当前帧效果。");
     const frames = store.workset;
     if (!frames.length) throw new Error("没有工作集帧可处理。");
+    assertFrameCollectionBudget("批量去背景", frames, { getCanvas: (frame) => frame.originalCanvas });
     const { samples, params } = getRemovalInputs();
     if (state.keyerPreview.paramsKey !== getKeyerParamsKey(samples, params)) {
       clearKeyerPreview("参数或样本已变更，请重新预览。");
@@ -1687,6 +1890,7 @@
     const frames = getExportFrames();
     const zip = new JSZip();
     const size = els.exportSize.value;
+    assertExportResourceBudget("PNG ZIP 导出", frames, size);
     await runWithProgress("PNG ZIP 导出", frames.length, async (progress) => {
       for (let i = 0; i < frames.length; i++) {
         if (state.cancelRequested) throw new Error("任务已取消");
@@ -1737,6 +1941,7 @@
     if (atlasHeight > maxAtlas) {
       throw new Error(`图集高度 ${atlasHeight}px 超过图集尺寸 ${maxAtlas}px，请增大图集尺寸、降低导出分辨率、减少工作集帧或关闭 2n 对齐。`);
     }
+    assertCanvasBudget(atlasWidth, atlasHeight, "Sprite Sheet 图集", ResourceBudget.maxAtlasPixels);
   }
 
   function packSpriteSheetItems(prepared, padding, maxAtlas, powerOfTwo) {
@@ -1845,6 +2050,12 @@
     const padding = Number(els.sheetPadding.value) || 0;
     const maxAtlas = Number(els.atlasSize.value) || 2048;
     const trim = els.trimTransparent.checked;
+    const exportBudget = assertExportResourceBudget("Sprite Sheet 导出", frames, size);
+    if (!trim) {
+      const estimatedPrepared = exportBudget.sizes.map((item) => ({ canvas: item }));
+      const estimatedAtlas = packSpriteSheetItems(estimatedPrepared, padding, maxAtlas, els.powerOfTwo.checked);
+      validateSpriteSheetAtlasSize(estimatedAtlas.atlasWidth, estimatedAtlas.atlasHeight, maxAtlas);
+    }
     const prepared = frames.map((frame) => {
       const source = scaleCanvas(getFrameCanvas(frame), size);
       const bounds = trim ? findAlphaBounds(source) : { x: 0, y: 0, width: source.width, height: source.height, trimmed: false };
@@ -1903,6 +2114,7 @@
     const frames = getExportFrames();
     if (!window.GIF) throw new Error("GIF 编码库未加载，请检查 lib/gif.js。");
     const size = els.exportSize.value;
+    assertExportResourceBudget("GIF 导出", frames, size);
     const first = scaleCanvas(getFrameCanvas(frames[0]), size);
     const gif = new GIF({
       workers: 2,
@@ -1939,18 +2151,17 @@
 
   function bindEvents() {
     els.videoInput.addEventListener("change", async () => {
-      state.activeSource = "video";
-      state.activeFiles = Array.from(els.videoInput.files || []);
-      updateFileSummary(state.activeFiles, "视频");
-      setStatus("已选择视频");
-      if (!state.activeFiles[0]) {
+      const files = Array.from(els.videoInput.files || []);
+      if (!setActiveSourceFiles("video", files, "视频")) {
         state.videoMeta = null;
         releaseVideoSourcePreview("选择视频后可预览");
         updateEstimate();
+        setStatus("等待选择文件");
         return;
       }
+      setStatus("已选择视频");
       try {
-        await loadVideoSourcePreview(state.activeFiles[0]);
+        await loadVideoSourcePreview(files[0]);
       } catch (error) {
         state.videoMeta = null;
         releaseVideoSourcePreview("视频预览加载失败");
@@ -1959,23 +2170,29 @@
     });
 
     els.gifInput.addEventListener("change", () => {
-      state.activeSource = "gif";
-      state.activeFiles = Array.from(els.gifInput.files || []);
+      const files = Array.from(els.gifInput.files || []);
+      setActiveSourceFiles("gif", files, "GIF");
       state.videoMeta = null;
       releaseVideoSourcePreview("GIF 不支持区间预览");
-      updateFileSummary(state.activeFiles, "GIF");
       updateEstimate();
-      setStatus("已选择 GIF");
+      setStatus(files.length ? "已选择 GIF" : "等待选择文件");
     });
 
     els.imageInput.addEventListener("change", () => {
-      state.activeSource = "images";
-      state.activeFiles = Array.from(els.imageInput.files || []);
+      const files = Array.from(els.imageInput.files || []);
+      setActiveSourceFiles("images", files, "图片序列");
       state.videoMeta = null;
       releaseVideoSourcePreview("图片序列不支持区间预览");
-      updateFileSummary(state.activeFiles, "图片序列");
       updateEstimate();
-      setStatus("已选择图片序列");
+      setStatus(files.length ? "已选择图片序列" : "等待选择文件");
+    });
+
+    els.sourceRemoveButtons.forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        clearSelectedSource();
+      });
     });
 
     [els.startTime, els.endTime, els.fpsInput].forEach((input) => input.addEventListener("input", handleSourceTimingInputChange));
@@ -2835,6 +3052,112 @@
     }
   }
 
+  async function runResourceBudgetTest() {
+    document.body.dataset.resourceBudgetTest = "running";
+    const originalExportPixels = ResourceBudget.maxExportCanvasPixels;
+    try {
+      let frameCountMessage = "";
+      try {
+        assertFrameCollectionBudget("资源预算测试", [], {
+          frameCount: ResourceBudget.maxFrames + 1,
+          width: 1,
+          height: 1
+        });
+      } catch (error) {
+        frameCountMessage = error.message;
+      }
+      if (!frameCountMessage.includes("超过资源预算") || !frameCountMessage.includes(String(ResourceBudget.maxFrames + 1))) {
+        throw new Error("resource budget frame count guard did not explain the overage");
+      }
+
+      ResourceBudget.maxExportCanvasPixels = 128;
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 16;
+      let exportMessage = "";
+      try {
+        scaleCanvas(canvas, "original");
+      } catch (error) {
+        exportMessage = error.message;
+      }
+      if (!exportMessage.includes("导出单帧") || !exportMessage.includes("超过资源预算")) {
+        throw new Error("resource budget export guard did not stop oversized export canvas");
+      }
+
+      document.body.dataset.resourceBudgetTest = "passed";
+    } catch (error) {
+      document.body.dataset.resourceBudgetTest = "failed";
+      document.body.dataset.resourceBudgetError = error.message;
+      throw error;
+    } finally {
+      ResourceBudget.maxExportCanvasPixels = originalExportPixels;
+    }
+  }
+
+  async function runSourceSelectionLockClearTest() {
+    document.body.dataset.sourceSelectionLockClearTest = "running";
+    const originalConfirm = window.confirm;
+    try {
+      clearSelectedSource({ confirm: false });
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(["source"], "source-selection-test.png", { type: "image/png" }));
+      els.imageInput.files = transfer.files;
+      els.imageInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const imageRemoveButton = $('[data-testid="source-remove-images"]');
+      if (state.activeSource !== "images" || state.activeFiles.length !== 1) throw new Error("source selection did not store selected files");
+      if (!els.videoInput.disabled || !els.gifInput.disabled || !els.imageInput.disabled) {
+        throw new Error("source selection did not disable other upload options");
+      }
+      if (imageRemoveButton.hidden) throw new Error("source selection did not show delete button");
+      if (getComputedStyle(els.imageInput).display !== "none") {
+        throw new Error("source selection did not hide selected file input");
+      }
+      if (!$('[data-testid="source-option-video"]').classList.contains("is-disabled")) {
+        throw new Error("source selection did not mark other options disabled");
+      }
+      state.sourceProcessing = true;
+      updateSourceSelectionState();
+      if (!imageRemoveButton.disabled) throw new Error("source selection delete button stayed enabled while busy");
+      state.sourceProcessing = false;
+      updateSourceSelectionState();
+      if (imageRemoveButton.disabled) throw new Error("source selection delete button did not restore after busy");
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 16;
+      setFrames([createFrame(canvas, "source-selection-frame.png", "test", 80)], "source-selection-test");
+
+      window.confirm = () => false;
+      imageRemoveButton.click();
+      if (state.activeFiles.length !== 1 || store.frames.length !== 1) {
+        throw new Error("source selection delete canceled but state changed");
+      }
+
+      window.confirm = () => true;
+      imageRemoveButton.click();
+      if (state.activeSource || state.activeFiles.length) throw new Error("source selection delete did not clear selected files");
+      if (store.frames.length) throw new Error("source selection delete did not clear frames");
+      if (els.videoInput.disabled || els.gifInput.disabled || els.imageInput.disabled) {
+        throw new Error("source selection delete did not re-enable upload options");
+      }
+      if (!imageRemoveButton.hidden) throw new Error("source selection delete did not hide delete button");
+      if (getComputedStyle(els.imageInput).display === "none") {
+        throw new Error("source selection did not restore file input");
+      }
+      if (els.estimateOutput.textContent !== "0") throw new Error("source selection delete did not reset estimate");
+      if (els.progressText.textContent !== "空闲") throw new Error("source selection delete did not reset progress text");
+
+      document.body.dataset.sourceSelectionLockClearTest = "passed";
+    } catch (error) {
+      document.body.dataset.sourceSelectionLockClearTest = "failed";
+      document.body.dataset.sourceSelectionLockClearError = error.message;
+      throw error;
+    } finally {
+      window.confirm = originalConfirm;
+    }
+  }
+
   async function runVideoSourcePreviewTest() {
     document.body.dataset.videoSourcePreviewTest = "running";
     try {
@@ -2968,12 +3291,13 @@
   renderSamples();
   renderFrameGrid();
   updateBatchHistoryControls();
+  updateSourceSelectionState();
   setEditorTool("brush");
   drawEmptySourcePreview();
   document.body.dataset.jszipLoaded = String(!!window.JSZip);
   document.body.dataset.gifuctLoaded = String(!!window.Gifuct);
   document.body.dataset.gifEncoderLoaded = String(!!window.GIF);
-  window.FramePackerApp = { store, state, naturalCompare, importImageSequence, extractVideoFrames, importGifFrames, SubjectSegmenter, getRemovalEngine, applyAiSubjectRemoval, prepareKeyerPreview, commitKeyerPreviewToWorkset, applyKeyerToWorkset, undoBatchKeyer, redoBatchKeyer, exportPngZip, exportSpriteSheet, exportGif, openEditor, runWithProgress, cancelCurrentJob, renderFrameGrid, seedSyntheticFrames };
+  window.FramePackerApp = { store, state, ResourceBudget, naturalCompare, importImageSequence, extractVideoFrames, importGifFrames, SubjectSegmenter, getRemovalEngine, applyAiSubjectRemoval, prepareKeyerPreview, commitKeyerPreviewToWorkset, applyKeyerToWorkset, undoBatchKeyer, redoBatchKeyer, exportPngZip, exportSpriteSheet, exportGif, openEditor, runWithProgress, cancelCurrentJob, renderFrameGrid, seedSyntheticFrames, updateSourceSelectionState, clearSelectedSource };
   const searchParams = new URLSearchParams(window.location.search);
   const testSeedFrames = searchParams.get("testSeedFrames");
   if (testSeedFrames) {
@@ -3029,6 +3353,12 @@
   }
   if (searchParams.get("testSpriteSheetDefaultExactSize")) {
     runSpriteSheetDefaultExactSizeTest().catch((error) => log(error.message));
+  }
+  if (searchParams.get("testResourceBudget")) {
+    runResourceBudgetTest().catch((error) => log(error.message));
+  }
+  if (searchParams.get("testSourceSelectionLockClear")) {
+    runSourceSelectionLockClearTest().catch((error) => log(error.message));
   }
   if (searchParams.get("testAiSubjectBackgroundRemoval")) {
     runAiSubjectBackgroundRemovalTest().catch((error) => log(error.message));

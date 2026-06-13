@@ -262,6 +262,25 @@ progress {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.source-budget-notice {
+  margin: 16px 20px 0;
+  padding: 12px 14px;
+  border: 1px solid #b7d8dc;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--accent-strong);
+  background: #eef8f8;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.source-budget-notice strong {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
 .controls-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -279,6 +298,19 @@ progress {
   grid-template-rows: auto 1fr auto;
   gap: 12px;
   padding: 16px;
+}
+
+.source-option.is-selected {
+  border-color: var(--accent);
+  background: #f5fbfb;
+}
+
+.source-option.is-disabled {
+  opacity: 0.48;
+}
+
+.source-option.is-selected .file-input {
+  display: none;
 }
 
 .source-heading {
@@ -319,6 +351,16 @@ progress {
   max-width: 100%;
   color: var(--muted);
   font-size: 13px;
+}
+
+.source-remove-button {
+  border-color: var(--danger);
+  color: #fff;
+  background: var(--danger);
+}
+
+.source-remove-button:hover:not(:disabled) {
+  border-color: #7d1826;
 }
 
 .estimate-box {

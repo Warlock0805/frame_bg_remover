@@ -20,6 +20,18 @@ powershell -ExecutionPolicy Bypass -File .\tools\check_issue_001.ps1
 powershell -ExecutionPolicy Bypass -File .\tools\check_app_features.ps1
 ```
 
+资源预算回归检查：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\check_resource_budget.ps1
+```
+
+选择素材状态回归检查：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\check_source_selection_controls.ps1
+```
+
 播放预览性能回归检查：
 
 ```powershell
@@ -77,6 +89,18 @@ Issue 001 脚本检查：
 - 本地依赖文件存在：GIF 解码、GIF 编码、ZIP 打包。
 - 页面包含抽帧、工作集、去背景、编辑器和导出所需的稳定 DOM 标记。
 - 应用脚本包含帧导入、Keyer、导出、进度和取消相关入口。
+
+资源预算脚本检查：
+
+- 素材导入、批量处理、AI Worker 和导出路径必须有资源预算守卫。
+- GIF 文件大小、帧数、单帧像素、总像素和导出 atlas 像素必须有硬上限。
+- 浏览器可访问 `http://127.0.0.1:5177/?testResourceBudget=1` 验证资源预算守卫会拒绝超限操作，并显示中文可操作提示。
+
+选择素材状态脚本检查：
+
+- 选择素材区域必须显示资源预算说明。
+- 选择任一素材后，其他上传入口必须置灰，当前素材入口显示删除素材操作。
+- 浏览器可访问 `http://127.0.0.1:5177/?testSourceSelectionLockClear=1` 验证上传互斥、删除确认和确认后清空界面。
 
 播放预览性能脚本检查：
 

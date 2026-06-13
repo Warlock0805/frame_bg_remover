@@ -53,32 +53,40 @@
             <span class="status-pill" data-testid="status-pill">等待选择文件</span>
           </div>
 
+          <div class="source-budget-notice" data-testid="source-resource-budget">
+            <strong>资源预算</strong>
+            <span>最多 300 帧；单帧不超过 1200 万像素；GIF 文件不超过 200MB；累计处理不超过 12 亿像素；超过 200 帧会提示性能风险。素材只在本地浏览器处理。</span>
+          </div>
+
           <div class="upload-grid">
-            <label class="source-option">
+            <label class="source-option" data-source-option="video" data-testid="source-option-video">
               <span class="source-heading">
                 <span class="source-icon" aria-hidden="true">V</span>
                 <span class="source-title">视频</span>
               </span>
               <span class="source-copy">设置起止时间和 FPS 后生成帧。</span>
               <input class="file-input" data-testid="video-input" type="file" accept="video/*">
+              <button class="source-remove-button" data-source-remove="video" data-testid="source-remove-video" type="button" hidden>删除素材</button>
             </label>
 
-            <label class="source-option">
+            <label class="source-option" data-source-option="gif" data-testid="source-option-gif">
               <span class="source-heading">
                 <span class="source-icon" aria-hidden="true">G</span>
                 <span class="source-title">GIF</span>
               </span>
               <span class="source-copy">本地解码为完整帧序列。</span>
               <input class="file-input" data-testid="gif-input" type="file" accept="image/gif">
+              <button class="source-remove-button" data-source-remove="gif" data-testid="source-remove-gif" type="button" hidden>删除素材</button>
             </label>
 
-            <label class="source-option">
+            <label class="source-option" data-source-option="images" data-testid="source-option-images">
               <span class="source-heading">
                 <span class="source-icon" aria-hidden="true">I</span>
                 <span class="source-title">图片序列</span>
               </span>
               <span class="source-copy">可一次选择多张图片。</span>
               <input class="file-input" data-testid="image-sequence-input" type="file" accept="image/*" multiple>
+              <button class="source-remove-button" data-source-remove="images" data-testid="source-remove-images" type="button" hidden>删除素材</button>
             </label>
           </div>
 

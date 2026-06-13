@@ -1,5 +1,8 @@
 const MODEL_ID = "onnx-community/MVANet-ONNX";
 const MODEL_DTYPE = "q8";
+const WorkerResourceBudget = {
+  maxSingleFramePixels: 12_000_000
+};
 
 let segmenterPromise = null;
 let RawImageClass = null;
@@ -50,6 +53,21 @@ function makeCallableProcessor(processor) {
   return proxy;
 }
 
+function validateWorkerImageDataBudget(imageData, width, height) {
+  const safeWidth = Math.round(Number(width));
+  const safeHeight = Math.round(Number(height));
+  if (!Number.isFinite(safeWidth) || !Number.isFinite(safeHeight) || safeWidth <= 0 || safeHeight <= 0) {
+    throw new Error(`AI 主体识别尺寸无效: ${width} × ${height}`);
+  }
+  const pixels = safeWidth * safeHeight;
+  if (pixels > WorkerResourceBudget.maxSingleFramePixels) {
+    throw new Error(`AI 主体识别超过资源预算：${safeWidth} × ${safeHeight} 超过 1200 万像素。请降低分辨率或减少素材后再试。`);
+  }
+  if (!imageData?.data || imageData.data.byteLength !== pixels * 4) {
+    throw new Error("AI 主体识别数据尺寸不匹配。");
+  }
+}
+
 async function loadSegmenter() {
   if (segmenterPromise) return segmenterPromise;
   segmenterPromise = (async () => {
@@ -98,6 +116,7 @@ async function loadSegmenter() {
 }
 
 async function removeBackground(id, imageData, width, height) {
+  validateWorkerImageDataBudget(imageData, width, height);
   const segmenter = await loadSegmenter();
   postMessage({ type: "status", message: "AI 正在识别主体..." });
   const inputCanvas = new OffscreenCanvas(width, height);

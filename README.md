@@ -64,17 +64,23 @@ npm run check
 npm run check:startup
 npm run check:features
 npm run check:ai
+npm run check:resource-budget
+npm run check:source-selection
 ```
 
 浏览器自测地址：
 
 ```text
 http://127.0.0.1:5177/?testAiSubjectBackgroundRemoval=1
+http://127.0.0.1:5177/?testResourceBudget=1
+http://127.0.0.1:5177/?testSourceSelectionLockClear=1
 ```
 
 ## 功能范围
 
 - 视频抽帧、GIF 导入、图片序列导入。
+- 选择素材后锁定其他上传入口，并支持确认后删除当前素材、清空工作界面。
+- 素材导入、批量处理、AI 识别和导出都有本地资源预算保护。
 - 当前帧预览后再批量去背景。
 - 颜色键去背景和 AI 主体识别去背景。
 - 批量去背景后的撤销、重做。

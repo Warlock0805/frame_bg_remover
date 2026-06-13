@@ -35,7 +35,7 @@ $appMarkers = @(
     "sourceResolution",
     "scaledResolution",
     "getExportSourceScale",
-    "getExportBaseCanvas",
+    "getExportCanvasSize",
     "updateExportResolutionInfo",
     "runExportSourceScaleTest",
     "testExportSourceScale",
