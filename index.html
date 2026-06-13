@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>视频帧去背景工具</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="app-shell" data-testid="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <h1 class="brand-title">视频帧去背景工具</h1>
+          <p class="brand-subtitle">抽帧、批量去背景、单帧修补、整理并导出透明动画素材。</p>
+        </div>
+        <div class="local-badge" data-testid="local-only-notice">浏览器本地处理，不上传素材</div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <nav class="steps" aria-label="处理流程">
+        <section class="step" data-testid="step-extract" aria-current="step">
+          <div class="step-number">1</div>
+          <div>
+            <h2 class="step-title">帧提取</h2>
+            <p class="step-copy">导入视频、GIF 或图片序列，生成统一帧列表。</p>
+          </div>
+        </section>
+        <section class="step" data-testid="step-edit-organize">
+          <div class="step-number">2</div>
+          <div>
+            <h2 class="step-title">编辑与整理</h2>
+            <p class="step-copy">工作集、去背景、预览和单帧修补。</p>
+          </div>
+        </section>
+        <section class="step" data-testid="step-export">
+          <div class="step-number">3</div>
+          <div>
+            <h2 class="step-title">导出</h2>
+            <p class="step-copy">PNG ZIP、Sprite Sheet 和 GIF。</p>
+          </div>
+        </section>
+      </nav>
+
+      <div class="main-panel">
+        <section class="section" aria-labelledby="source-title">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="source-title">选择素材</h2>
+              <p class="section-note">视频按起止时间和 FPS 抽帧；图片序列按自然排序导入；GIF 使用本地 vendored 解码库逐帧读取。</p>
+            </div>
+            <span class="status-pill" data-testid="status-pill">等待选择文件</span>
+          </div>
+
+          <div class="upload-grid">
+            <label class="source-option">
+              <span class="source-heading">
+                <span class="source-icon" aria-hidden="true">V</span>
+                <span class="source-title">视频</span>
+              </span>
+              <span class="source-copy">设置起止时间和 FPS 后生成帧。</span>
+              <input class="file-input" data-testid="video-input" type="file" accept="video/*">
+            </label>
+
+            <label class="source-option">
+              <span class="source-heading">
+                <span class="source-icon" aria-hidden="true">G</span>
+                <span class="source-title">GIF</span>
+              </span>
+              <span class="source-copy">本地解码为完整帧序列。</span>
+              <input class="file-input" data-testid="gif-input" type="file" accept="image/gif">
+            </label>
+
+            <label class="source-option">
+              <span class="source-heading">
+                <span class="source-icon" aria-hidden="true">I</span>
+                <span class="source-title">图片序列</span>
+              </span>
+              <span class="source-copy">可一次选择多张图片。</span>
+              <input class="file-input" data-testid="image-sequence-input" type="file" accept="image/*" multiple>
+            </label>
+          </div>
+
+          <div class="controls-grid">
+            <label>
+              <span>起始时间</span>
+              <input data-testid="start-time" id="start-time" type="number" min="0" step="0.01" value="0">
+            </label>
+            <label>
+              <span>结束时间</span>
+              <input data-testid="end-time" id="end-time" type="number" min="0" step="0.01" value="0">
+            </label>
+            <label>
+              <span>FPS</span>
+              <input data-testid="fps-input" id="fps-input" type="number" min="1" max="60" step="1" value="8">
+            </label>
+            <div class="estimate-box">
+              <span>预估帧数</span>
+              <strong data-testid="estimate-output" id="estimate-output">0</strong>
+            </div>
+          </div>
+
+          <div class="source-preview-panel">
+            <canvas data-testid="source-preview-canvas" id="source-preview-canvas" width="420" height="236" aria-label="素材预览"></canvas>
+            <div class="source-preview-controls">
+              <div class="source-preview-toolbar">
+                <button data-testid="source-preview-play-button" id="source-preview-play-button" type="button" disabled>播放预览</button>
+                <span data-testid="source-preview-status" id="source-preview-status" class="progress-text">选择视频后可预览</span>
+                <span data-testid="source-preview-time" id="source-preview-time" class="progress-text">0.00s / 0.00s</span>
+              </div>
+              <label>
+                <span>当前进度</span>
+                <input data-testid="source-preview-current" id="source-preview-current" type="range" min="0" max="0" step="0.01" value="0" disabled>
+              </label>
+              <div class="source-range-grid">
+                <label>
+                  <span>预览起点</span>
+                  <input data-testid="source-start-range" id="source-start-range" type="range" min="0" max="0" step="0.01" value="0" disabled>
+                </label>
+                <label>
+                  <span>预览终点</span>
+                  <input data-testid="source-end-range" id="source-end-range" type="range" min="0" max="0" step="0.01" value="0" disabled>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button data-testid="extract-button" id="extract-button" type="button">生成帧列表</button>
+            <button data-testid="cancel-button" id="cancel-button" type="button" disabled>取消当前任务</button>
+            <progress data-testid="progress-bar" id="progress-bar" value="0" max="100"></progress>
+            <span class="progress-text" id="progress-text">空闲</span>
+          </div>
+          <div class="notice" data-testid="performance-warning" id="performance-warning"></div>
+        </section>
+
+        <section class="section">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">帧列表与工作集</h2>
+              <p class="section-note">勾选工作集决定批量去背景和导出范围。整理操作不修改原始帧像素。</p>
+            </div>
+            <span class="status-pill" id="frame-count">0 帧</span>
+          </div>
+
+          <div class="toolbar" data-testid="workset-controls">
+            <button id="select-all" type="button">全选工作集</button>
+            <button id="invert-workset" type="button">反选</button>
+            <label class="inline-control">每隔
+              <input id="reduce-step" type="number" min="2" value="2">
+              帧保留
+            </label>
+            <button id="reduce-frames" type="button">减帧</button>
+            <button id="sort-frames" type="button">按文件名排序</button>
+            <button data-testid="batch-delete-workset" id="batch-delete-workset" type="button">批量删除</button>
+            <button id="play-preview" type="button">播放预览</button>
+          </div>
+
+          <div class="canvas-row">
+            <canvas id="animation-canvas" width="240" height="180" aria-label="动画预览"></canvas>
+            <div class="state-panel" data-testid="selected-files">
+              <h3>当前素材</h3>
+              <div data-file-summary>
+                <p data-testid="empty-state">还没有选择素材。请选择视频、GIF 或图片序列。</p>
+              </div>
+            </div>
+          </div>
+
+          <div data-testid="frame-grid" id="frame-grid" class="frame-grid"></div>
+        </section>
+
+        <section class="section">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">批量去背景</h2>
+              <p class="section-note">使用多点颜色键逐帧计算，结果写入编辑图，原始帧保留用于重算。</p>
+            </div>
+            <span class="status-pill" id="sample-count">0 个样本</span>
+          </div>
+
+          <div class="keyer-layout">
+            <div class="preview-panel">
+              <canvas data-testid="preview-canvas" id="preview-canvas" width="360" height="270"></canvas>
+              <div class="preview-modes">
+                <label><input data-testid="preview-mode-checker" type="radio" name="preview-mode" value="checker" checked> 透明棋盘格</label>
+                <label><input data-testid="preview-mode-solid" type="radio" name="preview-mode" value="solid"> 纯色背景</label>
+                <label><input data-testid="preview-mode-original" type="radio" name="preview-mode" value="original"> 原图对比</label>
+              </div>
+            </div>
+
+            <div class="keyer-controls">
+              <div class="segmented-control removal-mode-control" role="radiogroup" aria-label="去背景模式">
+                <label><input data-testid="removal-mode-keyer" type="radio" name="removal-mode" value="keyer" checked> 颜色键</label>
+                <label><input data-testid="removal-mode-ai" type="radio" name="removal-mode" value="ai"> AI 主体识别</label>
+              </div>
+              <p data-testid="ai-model-status" id="ai-model-status" class="section-note">AI 模式会加载本地 MVANet q8 模型，不上传素材。</p>
+              <div class="toolbar">
+                <button id="auto-sample" type="button">自动四角取样</button>
+                <button id="sample-mode" type="button">点击预览取样</button>
+                <button id="clear-samples" type="button">清空样本</button>
+              </div>
+              <div data-testid="sample-list" id="sample-list" class="sample-list"></div>
+              <label>容差
+                <input data-testid="tolerance-input" id="tolerance-input" type="range" min="0" max="100" value="18">
+                <span id="tolerance-value">18</span>
+              </label>
+              <label>羽化
+                <input data-testid="feather-input" id="feather-input" type="range" min="0" max="12" value="2">
+                <span id="feather-value">2px</span>
+              </label>
+              <label>去边缘污染
+                <input data-testid="despill-input" id="despill-input" type="checkbox" checked>
+              </label>
+              <label>去边缘污染强度
+                <input id="despill-strength" type="range" min="0" max="100" value="50">
+              </label>
+              <div class="keyer-actions">
+                <button data-testid="preview-keyer-button" id="preview-keyer-button" type="button">预览当前帧效果</button>
+                <button data-testid="confirm-keyer-button" id="confirm-keyer-button" type="button" disabled>确认应用到工作集</button>
+              </div>
+              <div class="batch-progress-panel" aria-live="polite">
+                <progress data-testid="batch-keyer-progress-bar" id="batch-keyer-progress-bar" value="0" max="100"></progress>
+                <span data-testid="batch-keyer-progress-text" id="batch-keyer-progress-text" class="progress-text">等待批量应用</span>
+              </div>
+              <p data-testid="keyer-preview-status" id="keyer-preview-status" class="section-note">先预览当前帧效果，再确认批量应用。</p>
+              <div class="toolbar batch-history-toolbar">
+                <button data-testid="batch-undo-keyer-button" id="batch-undo-keyer-button" type="button" disabled>撤销批量去背景</button>
+                <button data-testid="batch-redo-keyer-button" id="batch-redo-keyer-button" type="button" disabled>重做批量去背景</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">导出</h2>
+              <p class="section-note">导出只包含工作集帧；已编辑帧优先使用编辑图。</p>
+            </div>
+            <span class="status-pill" id="export-risk">等待帧列表</span>
+          </div>
+
+          <div class="export-grid">
+            <label>文件名
+              <input data-testid="export-name" id="export-name" type="text" value="frames">
+            </label>
+            <label>分辨率
+              <select data-testid="export-size" id="export-size">
+                <option value="original">原始</option>
+                <option value="64">64</option>
+                <option value="128">128</option>
+                <option value="256">256</option>
+                <option value="512">512</option>
+                <option value="custom">自定义</option>
+              </select>
+            </label>
+            <label>原图缩放 %
+              <input data-testid="export-source-scale" id="export-source-scale" type="number" min="1" max="400" value="100">
+            </label>
+            <div class="export-info" data-testid="export-source-resolution" id="export-source-resolution">原图分辨率：等待帧列表</div>
+            <div class="export-info" data-testid="export-scaled-resolution" id="export-scaled-resolution">缩放后：等待帧列表</div>
+            <label>自定义宽
+              <input id="custom-width" type="number" min="1" value="256">
+            </label>
+            <label>自定义高
+              <input id="custom-height" type="number" min="1" value="256">
+            </label>
+            <label>图集尺寸
+              <input id="atlas-size" type="number" min="64" step="64" value="2048">
+            </label>
+            <label>图集间距
+              <input id="sheet-padding" type="number" min="0" value="0">
+            </label>
+            <label><input id="power-of-two" type="checkbox"> 2n 对齐</label>
+            <label><input id="trim-transparent" type="checkbox"> 去除透明边距</label>
+            <label>GIF 帧延迟
+              <input id="gif-delay" type="number" min="10" value="120">
+            </label>
+            <label>GIF 播放速度
+              <input id="gif-speed" type="number" min="0.1" step="0.1" value="1">
+            </label>
+            <label><input id="gif-loop" type="checkbox" checked> GIF 循环</label>
+          </div>
+
+          <p class="notice" data-testid="gif-transparency-warning">GIF 只支持硬边透明，羽化半透明边缘会退化；PNG ZIP 和 Sprite Sheet 会保留完整 alpha。</p>
+
+          <div class="action-row">
+            <button data-testid="export-png-zip" id="export-png-zip" type="button">导出 PNG ZIP</button>
+            <button data-testid="export-sprite-sheet" id="export-sprite-sheet" type="button">导出 Sprite Sheet</button>
+            <button data-testid="export-gif" id="export-gif" type="button">导出 GIF</button>
+          </div>
+        </section>
+
+        <section class="state-panel" data-testid="blocked-state">
+          <h3>运行状态</h3>
+          <p id="app-log">等待操作。</p>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog data-testid="editor-dialog" id="editor-dialog" class="editor-dialog">
+    <form method="dialog" class="editor-shell">
+      <header class="editor-header">
+        <h2>单帧编辑器</h2>
+        <button id="close-editor" type="submit">关闭</button>
+      </header>
+      <div class="editor-tools">
+        <div class="editor-tool-row editor-primary-tools">
+          <button data-testid="tool-brush" type="button" data-tool="brush">画笔</button>
+          <button data-testid="tool-eraser" type="button" data-tool="eraser">橡皮</button>
+          <button data-testid="tool-fill" type="button" data-tool="fill">填充</button>
+          <button data-testid="tool-transparent-fill" type="button" data-tool="transparent-fill">透明填充</button>
+          <button data-testid="tool-recolor" type="button" data-tool="recolor">换色</button>
+          <button data-testid="tool-rect" type="button" data-tool="rect">矩形</button>
+          <button data-testid="tool-ellipse" type="button" data-tool="ellipse">椭圆</button>
+        </div>
+        <div class="editor-tool-row editor-process-tools">
+          <button class="editor-action-button editor-ai-action" data-testid="tool-editor-ai-subject" id="tool-editor-ai-subject" type="button">AI 主体识别</button>
+          <button class="editor-action-button editor-soften-action" data-testid="tool-soften" id="tool-soften" type="button">边缘柔化</button>
+        </div>
+        <div class="editor-tool-row editor-control-tools">
+          <label>颜色 <input id="editor-color" type="color" value="#d72638"></label>
+          <label>尺寸 <input id="brush-size" type="range" min="1" max="60" value="14"></label>
+          <label>透明度 <input id="brush-alpha" type="range" min="0" max="100" value="100"></label>
+          <label>缩放 <input id="editor-zoom" type="range" min="50" max="400" value="100"></label>
+          <button data-testid="undo-button" id="undo-button" type="button">撤销</button>
+          <button data-testid="redo-button" id="redo-button" type="button">重做</button>
+          <button data-testid="restore-button" id="restore-button" type="button">还原</button>
+          <button data-testid="save-editor-button" id="save-editor-button" type="button">保存</button>
+        </div>
+      </div>
+      <div class="editor-stage">
+        <canvas data-testid="editor-canvas" id="editor-canvas" width="640" height="480"></canvas>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="lib/jszip.min.js"></script>
+  <script src="lib/gifuct.bundle.js"></script>
+  <script src="lib/gif.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

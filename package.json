@@ -1,0 +1,31 @@
+{
+  "name": "frame-bg-remover",
+  "version": "0.1.0",
+  "description": "浏览器本地运行的视频帧提取、AI 去背景、编辑整理与导出工具。",
+  "scripts": {
+    "start": "http-server . -a 127.0.0.1 -p 5177 -c-1 -o",
+    "serve": "http-server . -a 127.0.0.1 -p 5177 -c-1",
+    "check:startup": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_startup_open_source.ps1",
+    "check:docs": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_project_docs.ps1",
+    "check:features": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_app_features.ps1",
+    "check:ai": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_ai_subject_background_removal.ps1",
+    "check:original-preview": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_original_compare_preview.ps1",
+    "check:batch-progress": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_batch_apply_progress_cancel.ps1",
+    "check:editor-soften": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_editor_soften_alpha.ps1",
+    "check:source-preview": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_video_source_preview.ps1",
+    "check:editor-ai": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_editor_ai_subject_action.ps1",
+    "check:editor-busy": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_editor_operation_busy.ps1",
+    "check:spritesheet-guard": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_sprite_sheet_export_guard.ps1",
+    "check:workset-delete-export": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_workset_delete_export_busy.ps1",
+    "check:export-source-scale": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_export_source_scale.ps1",
+    "check:animation-preview-aspect": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_animation_preview_aspect.ps1",
+    "check:gif-transparency": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_gif_export_transparency.ps1",
+    "check:keyer-source-alpha": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_keyer_preserve_source_alpha.ps1",
+    "check:spritesheet-compact-width": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_spritesheet_compact_width.ps1",
+    "check:spritesheet-exact-default": "powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/check_spritesheet_exact_default_size.ps1",
+    "check": "npm run check:startup && npm run check:docs && npm run check:features && npm run check:ai && npm run check:original-preview && npm run check:batch-progress && npm run check:editor-soften && npm run check:source-preview && npm run check:editor-ai && npm run check:editor-busy && npm run check:spritesheet-guard && npm run check:workset-delete-export && npm run check:export-source-scale && npm run check:animation-preview-aspect && npm run check:gif-transparency && npm run check:keyer-source-alpha && npm run check:spritesheet-compact-width && npm run check:spritesheet-exact-default"
+  },
+  "devDependencies": {
+    "http-server": "14.1.1"
+  }
+}
