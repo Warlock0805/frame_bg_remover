@@ -2,6 +2,7 @@
   "name": "frame-bg-remover",
   "version": "0.1.0",
   "description": "浏览器本地运行的视频帧提取、AI 去背景、编辑整理与导出工具。",
+  "license": "MIT",
   "scripts": {
     "start": "http-server . -a 127.0.0.1 -p 5177 -c-1 -o",
     "serve": "http-server . -a 127.0.0.1 -p 5177 -c-1",

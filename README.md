@@ -87,12 +87,20 @@ http://127.0.0.1:5177/?testSourceSelectionLockClear=1
 - 单帧编辑、整理、播放预览。
 - PNG ZIP、Sprite Sheet、GIF 导出。
 
+## 许可证
+
+本项目使用 MIT License，详见 `LICENSE`。
+
+随仓库分发的第三方运行时库和模型文件遵循各自原始许可证，详见 `THIRD_PARTY_NOTICES.md`。
+
 ## GitHub 提交建议
 
 应提交：
 
 - `package.json`
 - `package-lock.json`
+- `LICENSE`
+- `THIRD_PARTY_NOTICES.md`
 - `start.ps1`
 - `start.cmd`
 - `README.md`
