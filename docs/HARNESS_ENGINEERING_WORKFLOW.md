@@ -12,7 +12,7 @@
 
 1. 进入仓库
    - 读 `AGENTS.md`。
-   - 读 `docs/design.md`、`docs/issues/README.md` 和当前任务相关文档。
+   - 按任务查阅 `docs/design.md` 相关要求。领取或核对本地 issue 时查阅 `docs/issues/README.md` 和当前工单。
    - 检查现有文件，不凭记忆假设项目结构。
 
 2. 定义边界

@@ -8,13 +8,11 @@
 - 发现需求不清时先问；能从仓库确认的问题先读仓库。
 - 用户未要求时，不创建登录、注册、上传服务器、云端处理功能。
 
-## 必读入口
+## 资料入口
 
-- `docs/design.md`：当前 PRD、用户故事、实现决策、测试决策、验收标准和非目标。
-- `docs/HARNESS_ENGINEERING_WORKFLOW.md`：本项目智能体开发流程。
-- `docs/TESTING.md`：当前可执行验证命令和手工验证清单。
-- `docs/issues/README.md`：本地 issue 索引，按依赖顺序列出可领取的纵向切片。
-- `docs/issues/ISSUE_TEMPLATE.md`：拆任务或写本地 issue 时使用。
+- 产品范围、实现取舍或行为验收查 `docs/design.md` 对应章节。
+- 领取本地任务查 `docs/issues/README.md` 及其依赖，拆分或编写 issue 时使用 `docs/issues/ISSUE_TEMPLATE.md`。
+- 实施流程查 `docs/HARNESS_ENGINEERING_WORKFLOW.md`，验证命令及手工检查查 `docs/TESTING.md`。局部定位只读直接相关资料。
 
 ## 项目边界
 
@@ -42,19 +40,13 @@
 
 ## 验证命令
 
-当前 harness 检查：
+文档、流程或 `index.html` 修改后运行以下 Harness 检查。同一状态下复用通过结果。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\check_project_docs.ps1
 ```
 
-实现 `index.html` 后，至少执行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\check_project_docs.ps1
-```
-
-并按 `docs/TESTING.md` 完成本地浏览器手工验证。
+实现或修改 `index.html` 后，另按 `docs/TESTING.md` 完成本地浏览器手工验证。
 
 ## 开发流程
 
